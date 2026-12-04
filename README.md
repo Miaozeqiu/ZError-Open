@@ -21,6 +21,10 @@ npm start
 
 访问 [本地预览](http://127.0.0.1:3015/)。提交前运行 `npm test`，GitHub Actions 使用同一测试入口。模型图标和接口说明见 [Open 服务文档](open-api/README.md)。
 
+## ZE 默认AI平台
+
+ZE 默认AI平台在软件中登录后使用，无需 API Key 或 Base URL，费用与题库次数关联。详见[计费规则与初始模型](open-api/ze-ai-billing.md)。
+
 ## 外部 Agent Skill
 
 通用 `zerror` Skill 位于 [open-api/agent-skills/zerror](open-api/agent-skills/zerror/SKILL.md)，指导外部 Agent 通过已安装的 ZError CLI 管理配置、题库、浏览器和任务。它与网站经验独立维护，由 Open 的 `/v1/agent-skills` 接口分发。

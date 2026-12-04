@@ -9,6 +9,7 @@ const errors = {
   empty_model_output: '平台返回成功状态，但模型没有输出正文',
   unknown_model: '该模型已从目录移除，请刷新页面',
   invalid_api_key: 'API Key 格式无效',
+  software_login_required: '请在 ZError 软件中登录后使用，无需 API Key',
   test_busy: '当前测试较多，请稍后再试',
   text_too_long: '题目最多可输入 8192 个字符',
   body_too_large: '请求内容过长，请缩短文本',
@@ -109,6 +110,11 @@ function initModels(form) {
     showIcon(get('provider-icon'), 'providers', platform.icon, platform.displayName || platform.id);
     get('selected-provider').textContent = platform.displayName || platform.id;
     get('base-url').textContent = platform.baseUrl;
+    const managed = platform.id === 'ze-default' || platform.authMode === 'software-login';
+    form.hidden = managed;
+    get('managed-model-note').hidden = !managed;
+    key.disabled = managed;
+    key.required = !managed;
     const available = platform.models || [];
     get('model-count').textContent = available.length;
     const choices = available.map(item => {
@@ -121,7 +127,7 @@ function initModels(form) {
       return button;
     });
     models.replaceChildren(...choices);
-    submit.disabled = !choices.length;
+    submit.disabled = managed || !choices.length;
     details.hidden = !choices.length;
     jump.hidden = !choices.length;
     show('catalog-status', choices.length ? '' : '该供应商暂无可用模型。');

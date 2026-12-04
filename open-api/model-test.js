@@ -30,6 +30,9 @@ async function testModel(catalog, input, fetchUpstream) {
   const platform = catalog.platforms.find(item => item.id === platformId);
   const model = platform?.models.find(item => item.id === modelId);
   if (!model) return { status: 400, body: { error: 'unknown_model' } };
+  if (platform.id === 'ze-default' || platform.authMode === 'software-login') {
+    return { status: 403, body: { error: 'software_login_required' } };
+  }
   if (typeof apiKey !== 'string' || !/^[!-~]{1,4096}$/.test(apiKey)) {
     return { status: 400, body: { error: 'invalid_api_key' } };
   }

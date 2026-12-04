@@ -71,7 +71,8 @@
     "voyageai.png",
     "xirang.png",
     "zero-one.png",
-    "zhipu.svg"
+    "zhipu.svg",
+    "cheaptokens.svg"
   ],
   "model_icon_mappings": {
     "Cohere.png": [
@@ -553,6 +554,78 @@
           "thinkingOffEnableThinkingFalse": true,
           "thinkingOffResponsesEffort": "minimal",
           "thinkingOffThinkingTypeDisabled": false
+        }
+      ]
+    },
+    {
+      "id": "ze-default",
+      "name": "ZE 默认AI平台",
+      "displayName": "ZE 默认AI平台",
+      "baseUrl": "https://webapi.zerrorai.com/ai/v1",
+      "apiProtocol": "openai-chat",
+      "authMode": "software-login",
+      "url": "https://tiku.zerrorai.com",
+      "icon": "cheaptokens.svg",
+      "description": "登录 ZError 软件即可使用，无需 API Key 或 Base URL，按实际模型用量消耗题库次数。",
+      "billing": {
+        "unit": "question_calls",
+        "pricingUrl": "https://webapi.zerrorai.com/ai/pricing"
+      },
+      "models": [
+        {
+          "id": "ze-default_deepseek-v4.1-flash",
+          "modelId": "deepseek-v4.1-flash",
+          "displayName": "DeepSeek V4.1 Flash",
+          "category": "text",
+          "hasVision": false,
+          "supportsTools": true,
+          "apiProtocol": "openai-chat",
+          "maxTokens": 4096,
+          "icon": "deepseek.png"
+        },
+        {
+          "id": "ze-default_deepseek-v4.1-flash-1017",
+          "modelId": "deepseek-v4.1-flash-1017",
+          "displayName": "DeepSeek V4.1 Flash 1017",
+          "category": "text",
+          "hasVision": false,
+          "supportsTools": true,
+          "apiProtocol": "openai-chat",
+          "maxTokens": 4096,
+          "icon": "deepseek.png"
+        },
+        {
+          "id": "ze-default_zai-org/GLM-5.3-Flash",
+          "modelId": "zai-org/GLM-5.3-Flash",
+          "displayName": "GLM 5.3 Flash",
+          "category": "text",
+          "hasVision": false,
+          "supportsTools": true,
+          "apiProtocol": "openai-chat",
+          "maxTokens": 4096,
+          "icon": "zhipu.svg"
+        },
+        {
+          "id": "ze-default_kimi-k3.1-pro",
+          "modelId": "kimi-k3.1-pro",
+          "displayName": "Kimi K3.1 Pro",
+          "category": "text",
+          "hasVision": false,
+          "supportsTools": true,
+          "apiProtocol": "openai-chat",
+          "maxTokens": 4096,
+          "icon": "moonshot.png"
+        },
+        {
+          "id": "ze-default_qwen3.8-max",
+          "modelId": "qwen3.8-max",
+          "displayName": "Qwen 3.8 Max",
+          "category": "text",
+          "hasVision": false,
+          "supportsTools": true,
+          "apiProtocol": "openai-chat",
+          "maxTokens": 4096,
+          "icon": "qwen.png"
         }
       ]
     }
