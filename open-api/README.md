@@ -62,3 +62,7 @@ GitHub 发布元数据也保存在 systemd 缓存目录，避免服务重启期�
 响应支持 ETag / 304 和一分钟公开缓存。完整包 revision 是 UTF-8 文本 SHA-256：`zerror-agent-skill:1\n`，随后是名称、版本、CLI 协议各一行，再按路径排序拼接每个文件的 `path\tbytes\tsha256\n`。桌面 CLI 不跟随重定向，校验每个文件和清单整体。
 
 安装示例：`zerror skill install --agent codex`（也支持 `claude`、`cursor`、`pi`、`opencode`、`shared` 或 `--dir`）。手动升级使用 `zerror skill update`。软件每六小时检查已登记的自动更新安装；本地修改不会被覆盖。宿主 Agent 的重载行为由其自身决定。普通 CLI 操作不会先读取 Open 或触发额外模型请求。
+
+## 网站适配包发布
+
+官方目录和 Git 限流回退均从各仓库的 `release` 分支取同一提交中的网站包。学习通和在浙学必须附带编译运行包，智慧树可以只提供静态经验。发布缺失或校验失败时继续使用最近一次验证成功的快照。适配仓库的 `main` 分支用于开发。

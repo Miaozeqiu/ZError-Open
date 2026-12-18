@@ -434,7 +434,7 @@ test('official experience serves one complete revision and rejects altered files
   let corrupt = true;
   let commitRequests = 0;
   const fetchWebsiteSource = async input => {
-    if (input.endsWith('/commits/main')) {
+    if (input.endsWith('/commits/release')) {
       commitRequests++;
       return Response.json({ sha: revision, commit: { tree: { sha: 'b'.repeat(40) } } });
     }
@@ -460,6 +460,7 @@ test('official experience serves one complete revision and rejects altered files
   const base = await startServer();
   const catalog = await (await fetch(base)).json();
   assert.ok(catalog.sites.some(site => site.host === 'zhihuishu.com'));
+  assert.ok(catalog.sites.every(site => site.branch === 'release'));
   const [firstSnapshot, secondSnapshot] = await Promise.all([fetch(base + '/chaoxing.com'), fetch(base + '/chaoxing.com')]);
   assert.equal(firstSnapshot.status, 200);
   const snapshot = await firstSnapshot.json();

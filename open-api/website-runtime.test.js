@@ -21,7 +21,7 @@ async function sourceServer(t, compiled) {
   let requests = 0;
   const fetchWebsiteSource = async url => {
     requests++;
-    if (url.endsWith('/commits/main')) return Response.json({ sha: revision, commit: { tree: { sha: 'b'.repeat(40) } } });
+    if (url.endsWith('/commits/release')) return Response.json({ sha: revision, commit: { tree: { sha: 'b'.repeat(40) } } });
     if (url.includes('/git/trees/')) return Response.json({ tree });
     const entry = tree.find(entry => url.endsWith('/git/blobs/' + entry.sha));
     assert.ok(entry, 'only verified blobs are downloaded');
@@ -78,4 +78,9 @@ test('a valid Git blob cannot promote corrupted or oversized runtime resources',
     const { url } = await sourceServer(t, compiled);
     assert.equal((await fetch(url)).status, 503);
   }
+});
+
+test('incomplete releases cannot silently remove compiled tools', async t => {
+  const { url } = await sourceServer(t, null);
+  assert.equal((await fetch(url)).status, 503);
 });

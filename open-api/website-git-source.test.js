@@ -59,6 +59,7 @@ test('Git fallback does not permit corrupted compiled bytes or bypass non-quota 
     assert.fail('an ordinary source error must not fall back');
   });
   await assert.rejects(bad(fixture.site), /Invalid GitHub response/);
+  await assert.rejects(withGitSource({ ...fixture.site, branch: 'main' }, () => {}), /not an official/);
   await assert.rejects(withGitSource({ ...fixture.site, repository: 'different/repository' }, () => {}), /not an official/);
 });
 

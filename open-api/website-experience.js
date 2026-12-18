@@ -6,7 +6,7 @@ const sites = Object.freeze([
   { id: 'chaoxing', name: '学习通', host: 'chaoxing.com', repository: 'Miaozeqiu/ZError-chaoxing' },
   { id: 'zjooc', name: '在浙学', host: 'zjooc.cn', repository: 'Miaozeqiu/ZError-zjooc' },
   { id: 'zhihuishu', name: '智慧树', host: 'zhihuishu.com', repository: 'Miaozeqiu/ZError-zhihuishu' },
-].map(site => ({ ...site, branch: 'main', root: 'skills/' + site.id, url: 'https://github.com/' + site.repository })));
+].map(site => ({ ...site, branch: 'release', root: 'skills/' + site.id, url: 'https://github.com/' + site.repository })));
 
 const shaPattern = /^[a-f0-9]{40}$/;
 const documentPath = /^(?:SKILL\.md|site-graph\.json|references\/[a-z0-9][a-z0-9-]*\.md)$/;
@@ -123,6 +123,7 @@ async function packageSnapshot(site, revision, upstreamEtag, entries, download) 
     || typeof website.name !== 'string' || !website.name.trim() || website.name.length > 80 || !iconMatch) {
     throw new Error('Invalid experience manifest');
   }
+  if (site.id !== 'zhihuishu' && !entries.has('runtime.json')) throw new Error('Missing compiled website runtime');
   const runtime = entries.has('runtime.json') ? runtimePackage(parseJson(await download('runtime.json', 2 * 1024 * 1024))) : undefined;
   const paths = [...entries.keys()].filter(path => path !== 'website.json' && path !== 'runtime.json' && path !== website.icon);
   if (!paths.includes('SKILL.md') || !paths.includes('site-graph.json') || paths.length > 32

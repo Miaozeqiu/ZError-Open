@@ -82,7 +82,7 @@ async function readGitRepository(directory, site, signal) {
 
 async function withGitSource(site, work) {
   if (!/^Miaozeqiu\/ZError-(chaoxing|zjooc|zhihuishu)$/.test(site.repository)
-    || site.branch !== 'main' || !/^skills\/(chaoxing|zjooc|zhihuishu)$/.test(site.root))
+    || site.branch !== 'release' || !/^skills\/(chaoxing|zjooc|zhihuishu)$/.test(site.root))
     throw new Error('Git source is not an official repository');
   const directory = await mkdtemp(join(tmpdir(), 'zerror-website-'));
   const repository = join(directory, 'repository');
