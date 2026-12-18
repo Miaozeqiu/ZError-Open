@@ -413,7 +413,6 @@ test('public workbench uses one catalog and tests only its configured endpoints'
 test('official experience serves one complete revision and rejects altered files', async t => {
   const { createHash } = require('node:crypto');
   const revision = 'a'.repeat(40);
-  const root = 'skills/chaoxing/';
   const website = { version: 1, id: 'chaoxing', host: 'chaoxing.com', name: '学习通', icon: 'assets/icon.png' };
   const files = {
     'website.json': JSON.stringify(website),
@@ -425,24 +424,15 @@ test('official experience serves one complete revision and rejects altered files
   const runtime = { apiVersion: 2, bundle: { code: adapter, sha256: createHash('sha256').update(adapter).digest('hex') },
     tools: [{ name: 'login', description: 'Login', parameters: { type: 'object', properties: {}, additionalProperties: false },
       result: { type: 'object', properties: { ok: { type: 'boolean' } }, required: ['ok'], additionalProperties: false }, commands: [] }] };
-  files['runtime.json'] = JSON.stringify(runtime);
-  const source = Object.fromEntries(Object.entries(files).map(([path, value]) => [root + path, value]));
-  const tree = Object.entries(source).map(([path, value]) => ({
-    path, type: 'blob', mode: '100644', size: Buffer.byteLength(value),
-    sha: createHash('sha1').update('blob ' + Buffer.byteLength(value) + '\0').update(value).digest('hex'),
-  }));
-  let corrupt = true;
-  let commitRequests = 0;
-  const fetchWebsiteSource = async input => {
-    if (input.endsWith('/commits/release')) {
-      commitRequests++;
-      return Response.json({ sha: revision, commit: { tree: { sha: 'b'.repeat(40) } } });
-    }
-    if (input.includes('/git/trees/')) return Response.json({ tree });
-    const entry = tree.find(item => input.endsWith('/git/blobs/' + item.sha));
-    const path = entry.path;
-    const content = corrupt && path === root + 'SKILL.md' ? source[path].replace('Course', 'course') : source[path];
-    return Response.json({ encoding: 'base64', sha: entry.sha, size: entry.size, content: Buffer.from(content).toString('base64') });
+  delete files['website.json'];
+  delete files[website.icon];
+  const icon = { path: website.icon, dataUrl: 'data:image/png;base64,aW1hZ2U=' };
+  const fixture = require('./website-release-fixture').releaseFixture({ website, icon, files, revision, runtime });
+  let corrupt = true, commitRequests = 0;
+  const fetchWebsiteSource = async (url, init) => {
+    if (url.endsWith('/releases/latest')) commitRequests++;
+    if (corrupt && url.endsWith('/17')) return new Response(fixture.data.replace('Course', 'course'));
+    return fixture.fetchSource(url, init);
   };
   const startServer = async () => {
     const server = makeServer({ fetchWebsiteSource }).listen(0, '127.0.0.1');
@@ -460,7 +450,7 @@ test('official experience serves one complete revision and rejects altered files
   const base = await startServer();
   const catalog = await (await fetch(base)).json();
   assert.ok(catalog.sites.some(site => site.host === 'zhihuishu.com'));
-  assert.ok(catalog.sites.every(site => site.branch === 'release'));
+  assert.ok(catalog.sites.every(site => site.distribution === 'github-releases' && site.branch === 'main'));
   const [firstSnapshot, secondSnapshot] = await Promise.all([fetch(base + '/chaoxing.com'), fetch(base + '/chaoxing.com')]);
   assert.equal(firstSnapshot.status, 200);
   const snapshot = await firstSnapshot.json();

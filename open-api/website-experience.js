@@ -1,12 +1,11 @@
 const { createHash } = require('node:crypto');
-const { withGitSource } = require('./website-git-source');
 const { createSnapshotCache } = require('./website-snapshot-cache');
 
 const sites = Object.freeze([
   { id: 'chaoxing', name: '学习通', host: 'chaoxing.com', repository: 'Miaozeqiu/ZError-chaoxing' },
   { id: 'zjooc', name: '在浙学', host: 'zjooc.cn', repository: 'Miaozeqiu/ZError-zjooc' },
   { id: 'zhihuishu', name: '智慧树', host: 'zhihuishu.com', repository: 'Miaozeqiu/ZError-zhihuishu' },
-].map(site => ({ ...site, branch: 'release', root: 'skills/' + site.id, url: 'https://github.com/' + site.repository })));
+].map(site => ({ ...site, branch: 'main', distribution: 'github-releases', root: 'skills/' + site.id, url: 'https://github.com/' + site.repository })));
 
 const shaPattern = /^[a-f0-9]{40}$/;
 const documentPath = /^(?:SKILL\.md|site-graph\.json|references\/[a-z0-9][a-z0-9-]*\.md)$/;
@@ -45,10 +44,6 @@ function runtimePackage(value) {
 }
 
 async function readBytes(response, limit) {
-  if (response.status === 429 || (response.status === 403 && response.headers.get('x-ratelimit-remaining') === '0')) {
-    await response.body?.cancel();
-    throw new GitHubRateLimitError();
-  }
   if (!response.ok || !response.body) throw new Error('Invalid GitHub response');
   const reader = response.body.getReader();
   const chunks = [];
@@ -66,54 +61,72 @@ async function readBytes(response, limit) {
   }
 }
 
-class GitHubRateLimitError extends Error {}
-
 function parseJson(bytes) {
   return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
 }
 
-async function refreshSite(site, previous, fetchSource) {
-  const api = 'https://api.github.com/repos/' + site.repository;
-  const signal = AbortSignal.timeout(12000);
-  const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'ZError-Open' };
-  const headHeaders = previous?.upstreamEtag ? { ...headers, 'If-None-Match': previous.upstreamEtag } : headers;
-  const head = await fetchSource(api + '/commits/' + site.branch, { headers: headHeaders, signal, redirect: 'error' });
-  if (head.status === 304 && previous) return previous;
-  const commit = parseJson(await readBytes(head, 512 * 1024));
-  const revision = commit.sha;
-  const treeSha = commit.commit?.tree?.sha;
-  if (!shaPattern.test(revision || '') || !shaPattern.test(treeSha || '')) throw new Error('Invalid experience revision');
-  const upstreamEtag = head.headers.get('etag');
-  if (previous?.snapshot.revision === revision) return { ...previous, upstreamEtag };
+const assetOrigins = new Set([
+  'https://release-assets.githubusercontent.com', 'https://objects.githubusercontent.com',
+  'https://github-releases.githubusercontent.com',
+]);
 
-  const treeResponse = await fetchSource(api + '/git/trees/' + treeSha + '?recursive=1', { headers, signal, redirect: 'error' });
-  const tree = parseJson(await readBytes(treeResponse, 3 * 1024 * 1024));
-  if (tree.truncated || !Array.isArray(tree.tree)) throw new Error('Incomplete experience tree');
-  const prefix = site.root + '/';
-  const entries = new Map(tree.tree
-    .filter(entry => typeof entry.path === 'string' && entry.path.startsWith(prefix) && entry.type !== 'tree')
-    .map(entry => [entry.path.slice(prefix.length), entry]));
+const limited = r => r.status === 429 || (r.status === 403 && r.headers.get('x-ratelimit-remaining') === '0');
+const tagPattern = /^v\d+\.\d+\.\d+$/;
 
-  async function download(path, limit) {
-    const entry = entries.get(path);
-    if (entry?.type !== 'blob' || entry.mode !== '100644' || !shaPattern.test(entry.sha || '')
-      || !Number.isSafeInteger(entry.size) || entry.size < 0 || entry.size > limit) throw new Error('Invalid experience file');
-    const response = await fetchSource(api + '/git/blobs/' + entry.sha, { headers, signal, redirect: 'error' });
-    const blob = parseJson(await readBytes(response, Math.ceil(entry.size / 3) * 5 + 8192));
-    if (blob.encoding !== 'base64' || typeof blob.content !== 'string' || blob.sha !== entry.sha || blob.size !== entry.size) {
-      throw new Error('Invalid GitHub file response');
+async function downloadAsset(url, site, signal, fetchSource, limit, backup) {
+  for (let redirects = 0; redirects <= 4; redirects++) {
+    const response = await fetchSource(url, { signal, redirect: 'manual',
+      headers: { Accept: 'application/octet-stream', 'User-Agent': 'ZError-Open' } });
+    if (backup && limited(response)) {
+      await response.body?.cancel();
+      url = backup;
+      backup = undefined;
+      continue;
     }
-    const bytes = Buffer.from(blob.content, 'base64');
-    return verifyBlob(bytes, entry);
+    if (![301, 302, 303, 307, 308].includes(response.status)) return readBytes(response, limit);
+    await response.body?.cancel();
+    const next = new URL(response.headers.get('location'), url);
+    const prefix = site.url + '/releases/download/';
+    if (next.username || next.password || !(assetOrigins.has(next.origin) || (next.href.startsWith(prefix)
+      && /^v\d+\.\d+\.\d+\/(release|experience)\.json$/.test(next.href.slice(prefix.length))))) {
+      throw new Error('Invalid release redirect');
+    }
+    url = next.href;
   }
-
-  return packageSnapshot(site, revision, upstreamEtag, entries, download);
+  throw new Error('Too many release redirects');
 }
 
-function verifyBlob(bytes, entry) {
-  const hash = createHash('sha1').update('blob ' + bytes.length + '\0').update(bytes).digest('hex');
-  if (bytes.length !== entry.size || hash !== entry.sha) throw new Error('Experience file does not match the commit');
-  return bytes;
+async function refreshSite(site, previous, fetchSource) {
+  const api = 'https://api.github.com/repos/' + site.repository;
+  const signal = AbortSignal.timeout(18000);
+  const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'ZError-Open' };
+  if (previous?.upstreamEtag) headers['If-None-Match'] = previous.upstreamEtag;
+  const head = await fetchSource(api + '/releases/latest', { headers, signal, redirect: 'error' });
+  if (head.status === 304 && previous) return previous;
+  const direct = limited(head);
+  if (direct) await head.body?.cancel();
+  const release = direct
+    ? parseJson(await downloadAsset(site.url + '/releases/latest/download/release.json', site, signal, fetchSource, 64 * 1024))
+    : parseJson(await readBytes(head, 512 * 1024));
+  const revision = direct ? release.revision : release.target_commitish;
+  const tag = direct ? release.tag : release.tag_name;
+  const assets = release.assets?.filter(asset => asset.name === 'experience.json');
+  const asset = assets?.[0];
+  if (!shaPattern.test(revision) || !tagPattern.test(tag) || assets?.length !== 1
+    || (!direct && (release.draft !== false || release.prerelease !== false || asset.state !== 'uploaded'
+      || !Number.isSafeInteger(asset.id) || asset.id <= 0))
+    || !Number.isSafeInteger(asset.size) || asset.size <= 0 || asset.size > 6 * 1024 * 1024
+    || !/^sha256:[a-f0-9]{64}$/.test(asset.digest)) throw new Error('Invalid website release');
+  const upstreamEtag = direct ? undefined : head.headers.get('etag');
+  if (previous?.snapshot.revision === revision) return { ...previous, upstreamEtag };
+  const pinned = site.url + '/releases/download/' + tag + '/experience.json';
+  const url = direct ? pinned : api + '/releases/assets/' + asset.id;
+  const bytes = await downloadAsset(url, site, signal, fetchSource, asset.size, direct ? undefined : pinned);
+  if (bytes.length !== asset.size || 'sha256:' + createHash('sha256').update(bytes).digest('hex') !== asset.digest)
+    throw new Error('Website release digest mismatch');
+  const snapshot = parseJson(bytes);
+  if (snapshot.revision !== revision) throw new Error('Website release revision mismatch');
+  return validateSnapshot(site, { snapshot, upstreamEtag });
 }
 
 async function packageSnapshot(site, revision, upstreamEtag, entries, download) {
@@ -145,7 +158,7 @@ async function packageSnapshot(site, revision, upstreamEtag, entries, download) 
   return { upstreamEtag, snapshot: { revision, files, website, icon, ...(runtime ? { runtime } : {}) } };
 }
 
-async function validateCachedSnapshot(site, value) {
+async function validateSnapshot(site, value) {
   const snapshot = value?.snapshot;
   if (!shaPattern.test(snapshot?.revision || '') || !snapshot.files || Array.isArray(snapshot.files)
     || !snapshot.icon || !iconPath.test(snapshot.icon.path || '') || snapshot.icon.path !== snapshot.website?.icon
@@ -153,7 +166,7 @@ async function validateCachedSnapshot(site, value) {
     || !/^data:image\/[a-z-]+;base64,[A-Za-z0-9+/]+={0,2}$/.test(snapshot.icon.dataUrl)) throw new Error('Invalid cached website');
   const files = new Map();
   for (const [path, text] of Object.entries(snapshot.files)) {
-    if (typeof text !== 'string') throw new Error('Invalid cached document');
+    if (!documentPath.test(path) || typeof text !== 'string') throw new Error('Invalid cached document');
     files.set(path, Buffer.from(text));
   }
   files.set('website.json', Buffer.from(JSON.stringify(snapshot.website)));
@@ -167,14 +180,14 @@ async function validateCachedSnapshot(site, value) {
   });
 }
 
-function createWebsiteExperience(fetchSource = fetch, gitSource = withGitSource, directory) {
+function createWebsiteExperience(fetchSource = fetch, directory) {
   const cache = new Map();
   const persisted = createSnapshotCache(directory);
 
   return async function getExperience(site) {
     if (!cache.has(site.id)) cache.set(site.id, {});
     const state = cache.get(site.id);
-    state.restored ||= persisted.read(site, value => validateCachedSnapshot(site, value)).then(saved => {
+    state.restored ||= persisted.read(site, value => validateSnapshot(site, value)).then(saved => {
       if (saved) { state.value = saved.value; state.freshUntil = saved.savedAt + refreshInterval; }
     });
     await state.restored;
@@ -184,19 +197,7 @@ function createWebsiteExperience(fetchSource = fetch, gitSource = withGitSource,
       if (state.value) return state.value.snapshot;
       throw new Error('Experience source temporarily unavailable');
     }
-    state.pending ||= refreshSite(site, state.value, fetchSource).catch(error => {
-      if (!(error instanceof GitHubRateLimitError)) throw error;
-      return gitSource(site, async ({ revision, entries, blob }) => {
-        if (state.value?.snapshot.revision === revision) return { ...state.value, upstreamEtag: undefined };
-        const download = async (path, limit) => {
-          const entry = entries.get(path);
-          if (entry?.type !== 'blob' || entry.mode !== '100644' || !shaPattern.test(entry.sha || '')
-            || !Number.isSafeInteger(entry.size) || entry.size < 0 || entry.size > limit) throw new Error('Invalid experience file');
-          return verifyBlob(await blob(entry.sha, limit), entry);
-        };
-        return packageSnapshot(site, revision, undefined, entries, download);
-      });
-    })
+    state.pending ||= refreshSite(site, state.value, fetchSource)
       .then(async value => {
         state.value = value;
         const checkedAt = Date.now();

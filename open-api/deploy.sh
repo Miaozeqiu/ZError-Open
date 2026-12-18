@@ -95,7 +95,7 @@ mkdir -p -m 0750 "$cache"
 const assert = require('node:assert/strict');
 const { sites, createWebsiteExperience } = require(process.argv[2] + '/open-api/website-experience');
 (async () => {
-    const getExperience = createWebsiteExperience(undefined, undefined, process.argv[3]);
+    const getExperience = createWebsiteExperience(undefined, process.argv[3]);
     for (const host of ['chaoxing.com', 'zjooc.cn']) {
         const snapshot = await getExperience(sites.find(site => site.host === host));
         assert.equal(snapshot.runtime?.apiVersion, 2, host + ' has no compiled runtime');
